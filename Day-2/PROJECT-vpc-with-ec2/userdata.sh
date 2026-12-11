@@ -1,43 +1,27 @@
 #!/bin/bash
-apt update
-apt install -y apache2
 
-# Get the instance ID using the instance metadata
-INSTANCE_ID=$(curl -s http://169.254.169.254/latest/meta-data/instance-id)
+dnf install -y httpd
 
-# Install the AWS CLI
-apt install -y awscli
+TOKEN=$(curl -X PUT \
+  -H "X-aws-ec2-metadata-token-ttl-seconds: 21600" \
+  -s http://169.254.169.254/latest/api/token)
 
-# Download the images from S3 bucket
-#aws s3 cp s3://myterraformprojectbucket2023/project.webp /var/www/html/project.png --acl public-read
+INSTANCE_ID=$(curl -H "X-aws-ec2-metadata-token: $TOKEN" \
+  -s http://169.254.169.254/latest/meta-data/instance-id)
 
-# Create a simple HTML file with the portfolio content and display the images
-cat <<EOF > /var/www/html/index.html
+cat > /var/www/html/index.html <<HTML
 <!DOCTYPE html>
 <html>
 <head>
-  <title>My Portfolio</title>
-  <style>
-    /* Add animation and styling for the text */
-    @keyframes colorChange {
-      0% { color: red; }
-      50% { color: green; }
-      100% { color: blue; }
-    }
-    h1 {
-      animation: colorChange 2s infinite;
-    }
-  </style>
+  <title>Terraform Web Server 1</title>
 </head>
 <body>
   <h1>Terraform Project Server 1</h1>
-  <h2>Instance ID: <span style="color:green">$INSTANCE_ID</span></h2>
-  <p>Welcome to Abhishek Veeramalla's Channel</p>
-  
+  <h2>Instance ID: $INSTANCE_ID</h2>
+  <p>Welcome to the Terraform training project.</p>
 </body>
 </html>
-EOF
+HTML
 
-# Start Apache and enable it on boot
-systemctl start apache2
-systemctl enable apache2
+systemctl enable httpd
+systemctl start httpd

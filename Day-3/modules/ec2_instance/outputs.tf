@@ -1,3 +1,4 @@
-output "public-ip-address" {
-  value = aws_instance.example.public_ip
+output "public_ip_address" {
+  description = "Public IP address of the EC2 instance"
+  value       = aws_instance.example.public_ip
 }
