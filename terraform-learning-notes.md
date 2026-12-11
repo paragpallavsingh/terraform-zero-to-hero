@@ -736,3 +736,152 @@ aws_security_group.vault
 ```
 
 The Day 7 Terraform state was empty after cleanup. The development Vault secret was also lost as expected because it was stored in in-memory development storage.
+## Day 9: EKS Terraform Network Design
+
+The Day 9 Terraform network stack created a training VPC with two public subnets in separate Availability Zones. Public subnets were chosen to keep the lab simple and avoid NAT Gateway cost.
+
+### Training network
+
+- VPC CIDR: `10.30.0.0/16`
+- Public subnet A: `10.30.1.0/24` in `us-east-1a`
+- Public subnet B: `10.30.2.0/24` in `us-east-1b`
+- Internet Gateway and public route table
+- Public IP assignment enabled
+
+### Public versus private subnets
+
+A public subnet has a route to an Internet Gateway. A private subnet has no direct route to an Internet Gateway and normally uses a NAT Gateway for outbound internet access.
+
+Public worker-node subnets are convenient for training because they use fewer resources, avoid NAT Gateway cost, and are easier to troubleshoot. They are generally not preferred for enterprise production because nodes may receive public IP addresses, the attack surface is larger, and load-balancer and worker-node concerns are mixed in one subnet tier.
+
+### Typical enterprise EKS design
+
+```text
+VPC
+|-- Public subnets: internet-facing load balancers and NAT Gateways
+`-- Private subnets: EKS worker nodes, workloads, and internal load balancers
+```
+
+Typical routing:
+
+```text
+Public subnet:  0.0.0.0/0 -> Internet Gateway
+Private subnet: 0.0.0.0/0 -> NAT Gateway in a public subnet
+```
+
+Enterprise improvements commonly include private worker-node subnets in at least two Availability Zones, one NAT Gateway per Availability Zone, VPC endpoints for ECR/S3/STS/CloudWatch, restricted EKS API endpoint access, VPC flow logs, and no public IP assignment on worker nodes.
+
+The Day 9 public-subnet design is suitable for learning and temporary labs, not an automatic production architecture.
+
+### Day 9 Terraform state lesson
+
+Separate live directories are separate Terraform root modules and should normally have separate state:
+
+```text
+live/dev/01-network
+live/dev/02-security-iam
+live/dev/03-eks-cluster
+live/dev/04-eks-addons
+```
+
+Keep reusable logic in `modules/` and environment-specific values in `live/`. Commit `.terraform.lock.hcl`; do not commit `.terraform/`, state files, saved plans, or secrets.
+
+### Day 9 completed Terraform checkpoint
+
+The first three Terraform EKS layers were completed and pushed to Git:
+
+```text
+modules/vpc/
+modules/iam-roles/
+modules/eks/
+
+live/dev/01-network/
+live/dev/02-security-iam/
+live/dev/03-eks-cluster/
+```
+
+The Terraform-managed environment included:
+
+- VPC `vpc-0ba0b2bd4a006c8f4`
+- Public subnets `subnet-0ace98ffbcd4eaf90` and `subnet-098a76d53efe4ba2a`
+- Terraform-managed EKS IAM roles
+- EKS cluster `terraform-dev-eks`
+- Managed node group `terraform-dev-eks-general-nodes`
+
+Terraform verified the cluster with:
+
+```text
+No changes. Your infrastructure matches the configuration.
+```
+
+The Terraform cluster was kept separate from the Crossplane cluster `platform-eks-pps`. They use different VPCs, subnets, IAM roles, cluster names, and ownership systems. Crossplane and Terraform must never manage the same AWS resources at the same time.
+
+### Terraform root modules and generated files
+
+Each live directory is an independent Terraform root module and state boundary. Repeated files such as `backend.tf`, `versions.tf`, `variables.tf`, `main.tf`, and `outputs.tf` are normal and provide explicit isolation for lifecycle, state, permissions, and deployment pipelines.
+
+Commit:
+
+```text
+*.tf
+*.md
+.terraform.lock.hcl
+```
+
+Ignore:
+
+```text
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.plan
+*.tfvars
+*.tfvars.json
+```
+
+The `.terraform.lock.hcl` file belongs in Git because it records provider versions and checksums. Terraform state and saved plans do not belong in Git.
+
+### Provider plugin cache
+
+A shared plugin cache avoids downloading the same provider package separately in every Terraform root:
+
+```bash
+mkdir -p ~/.terraform.d/plugin-cache
+export TF_PLUGIN_CACHE_DIR="$HOME/.terraform.d/plugin-cache"
+```
+
+The plugin cache is only a provider-package cache. It does not own infrastructure, state, locks, modules, or drift detection. Each root still keeps its own `.terraform/` directory and lock file.
+
+The source of truth remains the Terraform configuration and `.terraform.lock.hcl`.
+
+### Remote-state recovery lesson
+
+The shared S3 backend bucket was deleted in the training environment. The AWS resources continued to exist, but Terraform lost the remote state mapping. This demonstrated that state storage is critical infrastructure.
+
+The network state was recovered from the local `terraform.tfstate.backup` and pushed to a recreated S3 backend. A fresh plan returned:
+
+```text
+No changes. Your infrastructure matches the configuration.
+```
+
+The IAM state was recovered by importing the existing IAM roles and policy attachments. A fresh plan also returned no changes.
+
+The EKS node group later could not be imported because the shared environment no longer contained the expected remote node group. This was a training-environment cleanup issue, not a repository-code issue.
+
+### Enterprise backend lessons
+
+A production state backend should have:
+
+- A dedicated state or platform account
+- Restricted delete permissions
+- S3 versioning
+- Encryption
+- Public access blocked
+- Separate state keys per root module
+- Backup or replication
+- CI/CD-managed credentials
+- Recovery procedures tested in advance
+
+The Day 9 repository checkpoint intentionally stops before `04-eks-addons`. Preliminary add-on files were not pushed, leaving the repository clean through the network, IAM, and EKS cluster layers.
+
