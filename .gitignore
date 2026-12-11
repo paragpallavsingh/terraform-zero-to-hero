@@ -10,3 +10,7 @@ crash.*.log
 # Sensitive Terraform variable files
 *.tfvars
 *.tfvars.json
+*.plan
+
+# Saved Terraform plans
+*.plan
