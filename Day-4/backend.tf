@@ -3,17 +3,14 @@ terraform {
     # S3 backend bucket bootstrapped separately with aws s3api.
     bucket = "parag-terraform-state-093366266570"
 
-    # Remote state path.
+    # Remote state path for this Day 4 configuration.
     key    = "day4/terraform.tfstate"
     region = "us-east-1"
 
-    # Encrypt the remote Terraform state.
+    # Encrypt remote Terraform state.
     encrypt = true
 
-    # New S3-native lock file.
+    # S3-native state locking.
     use_lockfile = true
-
-    # Legacy DynamoDB locking retained for migration and reference.
-    dynamodb_table = "terraform-lock"
   }
 }
