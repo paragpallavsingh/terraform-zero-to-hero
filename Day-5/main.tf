@@ -1,6 +1,6 @@
 # Define the AWS provider configuration.
 provider "aws" {
-  region = "us-east-1"  # Replace with your desired AWS region.
+  region = "us-east-1" # Replace with your desired AWS region.
 }
 
 variable "cidr" {
@@ -8,8 +8,8 @@ variable "cidr" {
 }
 
 resource "aws_key_pair" "example" {
-  key_name   = "terraform-demo-abhi"  # Replace with your desired key name
-  public_key = file("~/.ssh/id_rsa.pub")  # Replace with the path to your public key file
+  key_name   = "terraform-demo-pps"      # Replace with your desired key name
+  public_key = file("~/.ssh/id_rsa.pub") # Replace with the path to your public key file
 }
 
 resource "aws_vpc" "myvpc" {
@@ -57,7 +57,7 @@ resource "aws_security_group" "webSg" {
     from_port   = 22
     to_port     = 22
     protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
+    cidr_blocks = ["122.160.154.213/32"]
   }
 
   egress {
@@ -73,33 +73,37 @@ resource "aws_security_group" "webSg" {
 }
 
 resource "aws_instance" "server" {
-  ami                    = "ami-0261755bbcb8c4a84"
+  ami                    = "ami-073377883967f9a10"
   instance_type          = "t2.micro"
-  key_name      = aws_key_pair.example.key_name
+  key_name               = aws_key_pair.example.key_name
   vpc_security_group_ids = [aws_security_group.webSg.id]
   subnet_id              = aws_subnet.sub1.id
 
+  tags = {
+    Name = "terraform-day5-server"
+  }
+
   connection {
     type        = "ssh"
-    user        = "ubuntu"  # Replace with the appropriate username for your EC2 instance
-    private_key = file("~/.ssh/id_rsa")  # Replace with the path to your private key
+    user        = "ubuntu"              # Replace with the appropriate username for your EC2 instance
+    private_key = file("~/.ssh/id_rsa") # Replace with the path to your private key
     host        = self.public_ip
   }
 
   # File provisioner to copy a file from local to the remote EC2 instance
   provisioner "file" {
-    source      = "app.py"  # Replace with the path to your local file
-    destination = "/home/ubuntu/app.py"  # Replace with the path on the remote instance
+    source      = "app.py"              # Replace with the path to your local file
+    destination = "/home/ubuntu/app.py" # Replace with the path on the remote instance
   }
 
   provisioner "remote-exec" {
     inline = [
       "echo 'Hello from the remote instance'",
-      "sudo apt update -y",  # Update package lists (for ubuntu)
-      "sudo apt-get install -y python3-pip",  # Example package installation
+      "sudo apt update -y",                  # Update package lists (for ubuntu)
+      "sudo apt-get install -y python3-pip", # Example package installation
       "cd /home/ubuntu",
       "sudo pip3 install flask",
-      "sudo python3 app.py &",
+      "sudo nohup python3 /home/ubuntu/app.py > /tmp/terraform-flask.log 2>&1 < /dev/null &",
     ]
   }
 }
